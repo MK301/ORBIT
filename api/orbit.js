@@ -47,9 +47,19 @@ export default async function handler(req,res){
     if(!config)throw new Problem(409,'Model se změnil. Přihlas se znovu.');
     const chat=conversation(messages);
     if(JSON.stringify(chat).length>750000)throw new Problem(413,'Konverzace je příliš dlouhá. Otevři nový chat.');
+    if(config.responses&&req.body.stream===true){
+      const send=event=>{
+        if(!res.headersSent)res.setHeader('Content-Type','application/x-ndjson; charset=utf-8');
+        res.write(JSON.stringify(event)+'\n');
+      };
+      const answer=await complete(config,chat,false,delta=>send({delta}));
+      send({answer});
+      return res.end();
+    }
     return res.status(200).json(await complete(config,chat));
   }catch(err){
-    if(err instanceof Problem)return res.status(err.status).json({error:err.message});
-    return res.status(502).json({error:err.name==='TimeoutError'?'API neodpovědělo do 90 sekund.':'Komunikace s API selhala.'});
+    const error=err instanceof Problem?err.message:'Komunikace s API selhala.';
+    if(res.headersSent)return res.end(JSON.stringify({error})+'\n');
+    return res.status(err instanceof Problem?err.status:502).json({error});
   }
 }

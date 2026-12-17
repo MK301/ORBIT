@@ -72,6 +72,7 @@ small{text-align:center;padding:12px 16px;font-size:12px;overflow-wrap:anywhere}
 .talk #messages{display:block!important;flex:1;overflow:auto;padding:24px 0}
 .talk .compose{padding:12px 0 0}
 #messages p{white-space:pre-wrap;overflow-wrap:anywhere;color:#e1e8f3;font-size:15px;margin:0 0 24px}
+#messages #partial{color:var(--mint)}
 #messages .user{background:#1c3040;border-radius:15px;padding:12px 17px;width:fit-content;max-width:90%;margin-left:auto}
 #messages b{display:block;color:var(--mint);margin-bottom:8px}
 .padded,#editor{padding:clamp(18px,4vw,48px);width:min(100%,860px);margin:0 auto}

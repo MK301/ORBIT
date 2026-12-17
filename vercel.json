@@ -4,7 +4,7 @@
   "buildCommand": "node build.mjs",
   "outputDirectory": "dist",
   "functions": {
-    "api/orbit.js": { "maxDuration": 120 }
+    "api/orbit.js": { "maxDuration": 300 }
   },
   "headers": [
     {

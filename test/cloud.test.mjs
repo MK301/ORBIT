@@ -5,6 +5,45 @@ import handler from '../api/orbit.js';
 
 const password=randomUUID(), key=randomUUID();
 const req={method:'POST',headers:{'content-type':'application/json'}};
+async function stream(t,events){
+  process.env.ORBIT_PASSWORD=password;
+  process.env.AZURE_OPENAI_API_KEY=randomUUID();
+  process.env.AZURE_OPENAI_ENDPOINT='https://example.openai.azure.com';
+  delete process.env.ORCAROUTER_API_KEY;
+  const {data:{id}}=await call({action:'status',password});
+  const upstream=t.mock.method(globalThis,'fetch',async()=>new Response(new ReadableStream({
+    start(controller){
+      for(const event of events){
+        const bytes=new TextEncoder().encode(`data: ${JSON.stringify(event)}\r\n\r\n`);
+        for(const byte of bytes)controller.enqueue(Uint8Array.of(byte));
+      }
+      controller.close();
+    }
+  }),{headers:{'Content-Type':'text/event-stream'}}));
+  const chunks=[];
+  const res={
+    setHeader(){},
+    write(chunk){this.headersSent=true;chunks.push(JSON.parse(chunk))},
+    end(chunk){if(chunk)this.write(chunk)}
+  };
+  await handler({...req,body:{id,action:'chat',password,stream:true,messages:[{role:'user',content:'test'}]}},res);
+  assert.equal(JSON.parse(upstream.mock.calls[0].arguments[1].body).stream,true);
+  return chunks;
+}
+
+test('Azure streams split UTF-8 text and returns a complete answer once',async t=>{
+  const chunks=await stream(t,[
+    {type:'response.output_text.delta',delta:'Čau'},
+    {type:'response.completed',response:{status:'completed',usage:{total_tokens:4},
+      output:[{type:'message',content:[{type:'output_text',text:'Čau'}]}]}}
+  ]);
+  assert.deepEqual(chunks,[{delta:'Čau'},{answer:{content:'Čau',tokens:4}}]);
+});
+
+test('An interrupted Azure stream reports an error instead of success',async t=>{
+  const chunks=await stream(t,[{type:'response.output_text.delta',delta:'část'}]);
+  assert.match(chunks[1].error,/před dokončením/);
+});
 async function call(body){
   const res={
     setHeader(){},

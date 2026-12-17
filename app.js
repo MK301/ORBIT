@@ -98,12 +98,30 @@ function save(){
   try{localStorage.setItem(historyKey,JSON.stringify(chats))}
   catch{notice('Historii nelze uložit do prohlížeče.')}
 }
-async function api(route,data={}){
+async function streamedAnswer(body,onDelta){
+  let buffer='';
+  for await(const chunk of body.pipeThrough(new TextDecoderStream())){
+    const lines=(buffer+chunk).split('\n');
+    buffer=lines.pop();
+    for(const line of lines){
+      const event=JSON.parse(line);
+      if(event.error)throw new Error(event.error);
+      if(event.answer)return event.answer;
+      if(event.delta)onDelta(event.delta);
+    }
+  }
+  throw new Error('Přenos odpovědi byl přerušen.');
+}
+async function api(route,data={},onDelta){
   if(!localServer&&!cloud)throw new Error('API není ve webovém demu dostupné.');
   const response=await fetch(cloud?'/api/orbit':'/'+route,{
     method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',
-    body:JSON.stringify(cloud?{...data,action:route,password}:data)
+    signal:AbortSignal.timeout(270000),
+    body:JSON.stringify(cloud?{...data,action:route,password,stream:!!onDelta}:data)
   });
+  if(response.headers.get('content-type')?.includes('application/x-ndjson'))return streamedAnswer(response.body,onDelta);
+  if(response.status===504&&!response.headers.get('content-type')?.includes('application/json'))
+    throw new Error('Vercel ukončil požadavek po vypršení časového limitu (HTTP 504).');
   if(!response.headers.get('content-type')?.includes('application/json'))throw new Error(`Server nevrátil JSON (HTTP ${response.status}).`);
   const result=await response.json();
   if(!response.ok) throw new Error(result.error);
@@ -140,9 +158,16 @@ function render(){
     const div=element('div',''), body=element('p',m.content);
     body.className=m.role;
     if(m.role==='assistant')div.append(element('b',current.model));
-    div.append(body);messages.append(div);
+    div.append(body);
+    if(m.interrupted)div.append(element('b','Nedokončená odpověď'),element('p',m.interrupted));
+    messages.append(div);
   }
-  if(current?.waiting) messages.append(element('div','Čekám na odpověď…'));
+  if(current?.waiting){
+    const row=element('div','');
+    const partial=element('p',current.partial||'Čekám na odpověď…');
+    partial.id='partial';
+    row.append(partial);messages.append(row);
+  }
   const locked=current && current.target!==(provider?.base??'demo')+'|'+(provider?.model??'demo');
   $('#prompt').hidden=!!locked;
   $('#privacy').textContent=locked?'Jiný poskytovatel nebo model. Pro pokračování otevři nový chat.':
@@ -208,11 +233,22 @@ $('#prompt').onsubmit=async e=>{
   chat.messages.push({role:'user',content});
   text.value='';busy=chat.waiting=true;render();
   try{
-    const answer=provider?await api('chat',{id:provider.id,messages:chat.messages}):{content:demo(content)};
+    const answer=provider?await api('chat',{id:provider.id,messages:chat.messages.map(({role,content})=>({role,content}))},delta=>{
+      chat.partial=(chat.partial??'')+delta;
+      if(current!==chat)return;
+      const follow=messages.scrollHeight-messages.scrollTop-messages.clientHeight<60;
+      $('#partial').textContent=chat.partial;
+      if(follow)messages.scrollTop=messages.scrollHeight;
+    }):{content:demo(content)};
     chat.messages.push({role:'assistant',content:answer.content});
     if(Number.isSafeInteger(answer.tokens)) chat.tokens=(chat.tokens??0)+answer.tokens;
     activity(provider?'Odpověď API':'Ukázková odpověď');
   }catch(err){
+    if(chat.partial){
+      chat.messages.at(-1).interrupted=chat.partial;
+      notice(err.message+' Zobrazená část odpovědi se neodešle v dalším dotazu.');
+      return;
+    }
     chat.messages.pop();
     if(!chat.messages.length){
       chats=chats.filter(c=>c!==chat);
@@ -221,7 +257,7 @@ $('#prompt').onsubmit=async e=>{
     if((current===chat||current===null)&&!text.value)text.value=content;
     notice(err.message);
   }finally{
-    busy=false;delete chat.waiting;save();render();
+    busy=false;delete chat.waiting;delete chat.partial;save();render();
   }
 };
 const presets=[

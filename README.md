@@ -18,6 +18,8 @@
 
 Pokud nastavíš oba poskytovatele, Orbit začne s OrcaRouterem. V záložce **API** změň model pro nový chat. Otevření chatu z historie obnoví původní model. Každý požadavek obsahuje celou konverzaci daného chatu. Pro Azure aplikace nastavuje `store: false`.
 
+Azure odpovědi se zobrazují průběžně. Po 240 sekundách Orbit ukončí požadavek. Při přerušení zůstane přijatá část viditelná, ale do dalších zpráv se nepřidá. Pro nastavenou délku funkce 300 sekund na tarifu Hobby použij Vercel Fluid Compute.
+
 Statické soubory jsou veřejné. Serverová funkce ověřuje heslo při každém požadavku přes HTTPS. Heslo i historii drží aplikace jen v paměti stránky. API klíče se do prohlížeče neposílají. Pro omezení nákladů nastav limit kreditu u poskytovatele a omezení požadavků pro `/api/orbit` ve Vercel Firewallu.
 
 ## Lokální spuštění
