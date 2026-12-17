@@ -1,0 +1,280 @@
+const $=s=>document.querySelector(s);
+const localServer=location.origin==='http://127.0.0.1:4174';
+const historyKey=localServer?'orbit.chats':'orbit.pages.demo.chats';
+$('#config').hidden=!localServer;
+$('#localHelp').hidden=localServer;
+const icons={
+  panel:'M3 4h18v16H3zM9 4v16',info:'M3 4h18v16H3zM15 4v16',
+  plus:'M4 12h16M12 4v16',send:'M12 21V3M4 11l8-8 8 8',
+  chat:'M3 4h18v13H9l-6 4zM8 9h8M8 13h5',
+  code:'M7 6l-6 6 6 6M17 6l6 6-6 6M14 3l-4 18',
+  logs:'M12 2l9 4v6q-1 6-9 10-8-4-9-10V6zM8 12l3 3 5-6',
+  settings:'M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z',
+  file:'M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h6',
+  cube:'M12 2l10 5v10l-10 5-10-5V7zM2 7l10 5 10-5M12 12v10',
+  idea:'M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9ZM10 21h4',
+  folder:'M2 5h8l3 3h9v12H2z',lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3'
+};
+const pages={chat:['AI Chat','chat'],editor:['Editor','code'],logs:['Logy','logs'],settings:['API','settings']};
+function element(tag,text){
+  const node=document.createElement(tag);
+  node.textContent=text;
+  return node;
+}
+for(const [page,[title,icon]] of Object.entries(pages)){
+  const button=element('button',title);
+  button.dataset.page=page;
+  button.dataset.icon=icon;
+  $('#tabs').append(button);
+  if(page!=='settings') $('nav').append(button.cloneNode(true));
+}
+document.querySelectorAll('[data-icon]').forEach(el=>{
+  el.insertAdjacentHTML('afterbegin',`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[el.dataset.icon]}"/></svg>`);
+});
+function wave(){
+  const ctx=$('canvas').getContext('2d');
+  const gradient=ctx.createLinearGradient(0,0,1100,0);
+  ['#28eec500','#22d8bc','#6effdf','#72baff','#9a77ff','#9368ff00'].forEach((color,i)=>gradient.addColorStop(i/5,color));
+  ctx.strokeStyle=ctx.fillStyle=gradient;
+  for(let row=0;row<52;row++){
+    ctx.beginPath();
+    ctx.globalAlpha=.25+.55*row/52;
+    for(let x=0;x<=1100;x+=4){
+      const t=row/52, u=x/1100;
+      const y=193+t*53 + Math.sin(Math.PI*u)**2*(74*Math.sin(11*u+3*t)+56*Math.cos(18*u-2*t)-58);
+      ctx.lineTo(x,y);
+      if(x%32===0 && row%5===0) ctx.fillRect(x-1,y-1,3,3);
+    }
+    ctx.stroke();
+  }
+  for(let i=1;i<170;i++){
+    ctx.globalAlpha=.15+(i%10)*.06;
+    const size=i%4;
+    ctx.fillRect((i*157.3)%1100,(i*i*37)%270+20,size,size);
+  }
+}
+wave();
+const layout=$('#layout'), text=$('#text'), messages=$('#messages');
+function notice(message=''){
+  $('#notice').hidden=!message;
+  $('#notice').textContent=message;
+}
+function activity(label){
+  const time=new Date().toLocaleTimeString('cs',{hour:'2-digit',minute:'2-digit'});
+  $('#activity').prepend(element('p',`${time} · ${label}`));
+}
+function page(id){
+  layout.className='';
+  notice();
+  document.querySelectorAll('.page').forEach(p=>p.hidden=p.id!==id);
+  document.querySelectorAll('nav button,#tabs button,#left [data-page]').forEach(b=>b.classList.toggle('selected',b.dataset.page===id));
+  if(id==='chat') resize();
+}
+document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>page(b.dataset.page));
+$('#menu').onclick=()=>layout.className=layout.className==='left'?'':'left';
+$('#info').onclick=()=>layout.className=layout.className==='right'?'':'right';
+$('#mask').onclick=()=>layout.className='';
+document.onkeydown=e=>{if(e.key==='Escape')layout.className=''};
+
+let provider=null, current=null, busy=false, chats=[];
+try{chats=JSON.parse(localStorage.getItem(historyKey)||'[]')}
+catch{notice('Historii se nepodařilo načíst.')}
+function save(){
+  try{localStorage.setItem(historyKey,JSON.stringify(chats))}
+  catch{notice('Historii nelze uložit do prohlížeče.')}
+}
+async function api(route,data={}){
+  if(!localServer)throw new Error('API je dostupné jen v lokální verzi.');
+  const response=await fetch('/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const result=await response.json();
+  if(!response.ok) throw new Error(result.error);
+  return result;
+}
+function resize(){
+  text.style.height='auto';
+  text.style.height=text.scrollHeight+'px';
+  $('#send').disabled=busy||!text.value.trim();
+}
+function render(){
+  const history=$('#history');
+  history.replaceChildren();
+  if(!chats.length) history.append(element('p','Zatím žádné chaty'));
+  for(const chat of chats){
+    const row=element('div',''), open=element('button',chat.messages[0].content.slice(0,65)), del=element('button','×');
+    row.className=chat===current?'row active':'row';
+    open.onclick=()=>show(chat);
+    del.title='Smazat chat';
+    del.disabled=busy;
+    del.onclick=()=>{
+      if(!confirm('Smazat chat z historie?'))return;
+      chats=chats.filter(c=>c!==chat);
+      if(chat===current)show(null);
+      else render();
+      save();
+    };
+    row.append(open,del);
+    history.append(row);
+  }
+  $('#chat').classList.toggle('talk',!!current);
+  messages.replaceChildren();
+  for(const m of current?.messages??[]){
+    const div=element('div',''), body=element('p',m.content);
+    body.className=m.role;
+    if(m.role==='assistant')div.append(element('b',current.model));
+    div.append(body);messages.append(div);
+  }
+  if(current?.waiting) messages.append(element('div','Čekám na odpověď…'));
+  const locked=current && current.target!==(provider?.base??'demo')+'|'+(provider?.model??'demo');
+  $('#prompt').hidden=!!locked;
+  $('#privacy').textContent=locked?'Jiný poskytovatel nebo model. Pro pokračování otevři nový chat.':
+    provider?`Celý tento chat se odešle na ${new URL(provider.base).host} · Historie v prohlížeči`:
+    'Lokální demo · Bez připojení k AI · Historie v prohlížeči';
+  $('#usage').textContent=current?.tokens?.toLocaleString('cs')??'—';
+  $('#model span').textContent=provider?.model??'OrcaRouter · Připojit';
+  $('#connection span').textContent=provider?'Připojeno':'Lokální demo';
+  $('#connection').classList.toggle('online',!!provider);
+  $('#details').textContent=provider?`${provider.model} · ${new URL(provider.base).host}`:'DeepSeek V4 Flash Vision (Exp) · nepřipojeno';
+  $('#subtitle').textContent=provider?provider.model:'Připoj OrcaRouter nebo si vyzkoušej lokální demo.';
+  if(!localServer){
+    $('#connection span').textContent='Webové demo';
+    $('#model span').textContent='Demo · Jak připojit AI';
+    $('#details').textContent='Demo bez připojení k AI';
+    $('#subtitle').textContent='Vyzkoušej ukázkový chat, editor a přehled logů.';
+    $('#privacy').textContent='Ukázkové odpovědi · Historie v prohlížeči · Nevkládej citlivé údaje';
+  }
+  $('#disconnect').disabled=!provider||busy;
+  $('#connect').disabled=busy;
+  resize();messages.scrollTop=messages.scrollHeight;
+}
+function show(chat){
+  current=chat;
+  text.value='';
+  page('chat');render();
+}
+$('#new').onclick=()=>show(null);
+text.oninput=resize;
+text.onkeydown=e=>{
+  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){
+    e.preventDefault();$('#prompt').requestSubmit();
+  }
+};
+document.querySelectorAll('[data-example]').forEach(b=>b.onclick=()=>{
+  text.value=b.dataset.example;resize();text.focus();
+});
+function demo(content){
+  if(content.includes('async/await'))return 'async funkce vrací Promise. await počká na její výsledek, aniž by zablokoval zbytek aplikace.';
+  if(content.includes('README'))return '1. Účel projektu\n2. Požadavky\n3. Lokální spuštění\n4. Nastavení API\n5. Příklady použití';
+  if(content.includes('nápady'))return 'Zkus editor Markdownu, vizualizaci logů nebo časovač pracovních bloků.';
+  return 'Toto je ukázková odpověď. Pro skutečnou konverzaci otevři záložku API a připoj model.';
+}
+$('#prompt').onsubmit=async e=>{
+  e.preventDefault();
+  const content=text.value.trim();
+  if(!content||busy||$('#prompt').hidden)return;
+  notice();
+  const chat=current??{messages:[],model:provider?.model??'Demo',target:(provider?.base??'demo')+'|'+(provider?.model??'demo')};
+  current=chat;
+  chats=[chat,...chats.filter(c=>c!==chat)];
+  chat.messages.push({role:'user',content});
+  text.value='';busy=chat.waiting=true;render();
+  try{
+    const answer=provider?await api('chat',{id:provider.id,messages:chat.messages}):{content:demo(content)};
+    chat.messages.push({role:'assistant',content:answer.content});
+    if(Number.isSafeInteger(answer.tokens)) chat.tokens=(chat.tokens??0)+answer.tokens;
+    activity(provider?'Odpověď API':'Ukázková odpověď');
+  }catch(err){
+    chat.messages.pop();
+    if(!chat.messages.length){
+      chats=chats.filter(c=>c!==chat);
+      if(current===chat)current=null;
+    }
+    if((current===chat||current===null)&&!text.value)text.value=content;
+    notice(err.message);
+  }finally{
+    busy=false;delete chat.waiting;save();render();
+  }
+};
+const presets=[
+  [$('#base').defaultValue,$('#name').defaultValue],
+  ['https://api.openai.com/v1','gpt-4o-mini'],
+  ['http://127.0.0.1:11434/v1','llama3.2'],
+  ['http://127.0.0.1:1234/v1',''],['','']
+];
+$('#preset').onchange=()=>{
+  [$('#base').value,$('#name').value]=presets[$('#preset').selectedIndex];
+  $('#key').value='';
+};
+$('#base').oninput=()=>{$('#key').value='';$('#preset').selectedIndex=4};
+async function configure(route,data){
+  busy=true;notice();render();
+  $('#connect').textContent='Čekám…';
+  try{
+    provider=await api(route,data);
+    if(provider){
+      $('#base').value=provider.base;
+      $('#name').value=provider.model;
+      $('#temperature').value=provider.temperature;
+      $('#limit').value=provider.limit;
+      const index=presets.findIndex(([url])=>url===provider.base);
+      $('#preset').selectedIndex=index<0?4:index;
+    }
+    if(route!=='status')show(null);
+    activity(provider?'Model připojen':'Lokální režim');
+  }catch(err){notice(err.message)}
+  finally{busy=false;$('#connect').textContent='Otestovat a připojit';render()}
+}
+$('#config').onsubmit=e=>{
+  e.preventDefault();
+  if(busy)return;
+  const data={base:$('#base').value,model:$('#name').value,key:$('#key').value,
+    limit:$('#limit').valueAsNumber,temperature:$('#temperature').valueAsNumber};
+  $('#key').value='';
+  configure('connect',data);
+};
+$('#disconnect').onclick=()=>configure('disconnect',{id:provider.id});
+const file=$('#file'),code=$('#code');
+$('#pick').onclick=()=>file.click();
+file.onchange=async()=>{
+  const selected=file.files[0];file.value='';
+  if(!selected)return;
+  if(selected.size>2000000)return notice('Maximální velikost je 2 MB.');
+  if(code.value&&!confirm('Nahradit aktuální obsah editoru?'))return;
+  try{
+    const source=new TextDecoder('utf-8',{fatal:true}).decode(await selected.arrayBuffer());
+    if(source.includes('\0'))throw new Error();
+    code.value=source;
+    $('#filename').textContent=selected.name;
+    activity('Otevřen soubor');notice();
+  }catch{notice('Soubor nelze otevřít jako text UTF-8.')}
+};
+function download(name,content){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([content],{type:'text/plain;charset=utf-8'}));
+  a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+$('#download').onclick=()=>download($('#filename').textContent,code.value);
+$('#insert').onclick=()=>{
+  const part=code.value.slice(code.selectionStart,code.selectionEnd)||code.value;
+  if(!part)return notice('Editor je prázdný.');
+  if($('#prompt').hidden)return notice('Nejdřív otevři nový chat.');
+  const draft=[text.value,part].filter(Boolean).join('\n\n');
+  if(draft.length>text.maxLength)return notice('Vyber kratší část kódu. Limit zprávy je 50 000 znaků.');
+  text.value=draft;page('chat');text.focus();
+  notice('Před odesláním odstraň z textu klíče a citlivá data.');
+};
+function countLogs(){
+  const counts={INFO:0,WARN:0,ERROR:0,ostatní:0};
+  for(const line of $('#logtext').value.split('\n')){
+    if(!line.trim())continue;
+    const level=line.match(/\b(INFO|WARN(?:ING)?|ERROR)\b/i)?.[1].toUpperCase();
+    counts[level==='WARNING'?'WARN':level??'ostatní']++;
+  }
+  $('#counts').textContent=Object.entries(counts).map(([k,v])=>`${k}: ${v}`).join('    ');
+  return counts;
+}
+$('#logtext').oninput=countLogs;
+$('#report').onclick=()=>download('souhrn.json',JSON.stringify(countLogs(),null,2));
+countLogs();page('chat');
+if(localServer)configure('status');
+else render();

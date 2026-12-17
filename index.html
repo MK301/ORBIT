@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="cs">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbit · AI Workspace</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="ui.css">
+<body>
+<header>
+  <button id="menu" data-icon="panel" title="Navigace" aria-label="Navigace"></button>
+  <strong><svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.5"><ellipse cx="18" cy="18" rx="16" ry="8" transform="rotate(-38 18 18)"/><ellipse cx="18" cy="18" rx="16" ry="8" transform="rotate(38 18 18)"/><circle cx="18" cy="18" r="2" fill="currentColor"/></svg>Orbit</strong>
+  <span class="crumb">/　 AI Workspace</span>
+  <button id="connection" data-page="settings"><i></i><span>Lokální demo</span></button>
+  <button id="info" data-icon="info" title="Kontext" aria-label="Kontext"></button>
+</header>
+<div id="layout">
+<button id="mask" aria-label="Zavřít panel"></button>
+<aside id="left">
+  <button class="primary" id="new" data-icon="plus">Nový chat</button>
+  <h4>Pracovní prostor</h4>
+  <nav></nav>
+  <h4>Historie chatů</h4>
+  <div id="history"></div>
+  <button data-page="settings" data-icon="settings">Nastavení API</button>
+</aside>
+<main>
+  <div id="tabs"></div>
+  <div id="chat" class="page">
+    <div id="messages" aria-live="polite"></div>
+    <div class="compose">
+      <div class="intro">
+        <canvas width="1100" height="338" aria-hidden="true"></canvas>
+        <h1>Na čem dnes pracujeme?</h1>
+        <p id="subtitle"></p>
+      </div>
+      <form id="prompt">
+        <textarea id="text" rows="2" maxlength="50000" aria-label="Zpráva" placeholder="Napiš zprávu nebo vlož kód…"></textarea>
+        <div class="tools">
+          <button type="button" data-page="settings" data-icon="cube" id="model"><span></span>⌄</button>
+          <button id="send" class="primary" data-icon="send" title="Odeslat" aria-label="Odeslat"></button>
+        </div>
+      </form>
+      <div class="intro actions">
+        <button data-icon="code" data-example="Vysvětli mi, jak funguje async/await v JavaScriptu.">Vysvětlit kód</button>
+        <button data-icon="idea" data-example="Navrhni tři nápady na vývojářský projekt.">Najít nápad</button>
+        <button data-icon="file" data-example="Připrav osnovu README pro lokální aplikaci.">Vytvořit README</button>
+      </div>
+    </div>
+    <small id="privacy"></small>
+  </div>
+  <div id="editor" class="page" hidden>
+    <div class="bar"><button class="primary" id="pick" data-icon="file">Otevřít</button><input type="file" hidden id="file"><button id="download">Stáhnout kopii</button><button id="insert">Vložit do chatu</button></div>
+    <p id="filename">koncept.txt</p>
+    <textarea id="code" spellcheck="false" aria-label="Textový editor" placeholder="Otevři textový soubor nebo začni psát. Obsah je jen v paměti této karty."></textarea>
+  </div>
+  <div id="settings" class="page padded" hidden>
+    <h2>Připojení AI</h2>
+    <p>OpenAI Chat Completions · Bearer token</p>
+    <p id="localHelp" hidden>GitHub Pages nabízí jen demo bez připojení k AI. Pro vlastní API si stáhni Orbit a spusť ho na svém počítači podle <a href="https://github.com/MK301/ORBIT#lokální-spuštění">návodu na GitHubu</a>.</p>
+    <form id="config" hidden autocomplete="off">
+      <label>Poskytovatel<select id="preset"><option>OrcaRouter</option><option>OpenAI</option><option>Ollama</option><option>LM Studio</option><option>Vlastní</option></select></label>
+      <label>Base URL včetně /v1<input id="base" type="url" required value="https://api.orcarouter.ai/v1"></label>
+      <label>Model<input id="name" required value="deepseek/deepseek-v4-flash-vision-exp"></label>
+      <label>API klíč<input id="key" type="password" autocomplete="new-password" placeholder="Pro místní server může zůstat prázdný"></label>
+      <div class="pair"><label>Teplota<input id="temperature" type="number" min="0" max="2" step="0.1" required value="0.2"></label>
+      <label>Max. tokenů<input id="limit" type="number" min="1" max="128000" required value="2048"></label></div>
+      <p>Zkontroluj adresu příjemce. Test odešle klíč a krátkou zprávu „Reply OK.“ na zvolený server a může být zpoplatněn. Klíč zůstane jen v paměti backendu do odpojení nebo restartu. Po připojení začne nový chat.</p>
+      <div class="bar"><button class="primary" id="connect">Otestovat a připojit</button><button type="button" id="disconnect">Odpojit</button></div>
+    </form>
+  </div>
+  <div id="logs" class="page padded" hidden>
+    <h2>Přehled logů</h2><p>Vlož textový výpis. Počítání řádků podle úrovně probíhá pouze v prohlížeči.</p>
+    <textarea id="logtext" aria-label="Logy" placeholder="INFO  Aplikace spuštěna&#10;WARN  Čekám na data"></textarea>
+    <div id="counts"></div><button id="report" data-icon="file">Export souhrnu JSON</button>
+  </div>
+  <div id="notice" role="alert" hidden></div>
+</main>
+<aside id="right">
+  <h3>Kontext</h3>
+  <h4>Pracovní prostor</h4>
+  <div class="item" data-icon="folder">Lokální projekt</div>
+  <h4>AI model</h4><div id="details"></div>
+  <h4>Tokeny v chatu</h4><div id="usage">—</div>
+  <hr><h4>Oprávnění</h4>
+  <div class="item" data-icon="file">Jen vybrané soubory</div>
+  <div class="item" data-icon="lock">Terminál vypnutý</div>
+  <div class="item" data-icon="lock">AI bez nástrojů</div>
+  <hr><h4>Aktivita této karty</h4>
+  <div id="activity"></div>
+</aside>
+</div>
+<script src="app.js"></script>
+</body></html>
