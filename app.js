@@ -6,6 +6,7 @@ const historyKey=localServer?'orbit.chats':'orbit.pages.demo.chats';
 $('#config').hidden=!localServer;
 $('#localHelp').hidden=localServer||cloud;
 $('#cloudInfo').hidden=!cloud;
+$('#protocol').hidden=cloud;
 $('#login').hidden=!cloud;
 const icons={
   panel:'M3 4h18v16H3zM9 4v16',info:'M3 4h18v16H3zM15 4v16',
@@ -81,6 +82,15 @@ $('#mask').onclick=()=>layout.className='';
 document.onkeydown=e=>{if(e.key==='Escape')layout.className=''};
 
 let provider=null, current=null, busy=false, chats=[];
+let models=[];
+const cloudModel=$('#cloudModel');
+cloudModel.onchange=()=>{
+  provider=models[cloudModel.selectedIndex];
+  const draft=current?'':text.value;
+  show(null);
+  text.value=draft;
+  resize();
+};
 try{if(!cloud)chats=JSON.parse(localStorage.getItem(historyKey)||'[]')}
 catch{notice('Historii se nepodařilo načíst.')}
 function save(){
@@ -145,7 +155,8 @@ function render(){
   $('#details').textContent=provider?`${provider.model} · ${new URL(provider.base).host}`:'DeepSeek V4 Flash Vision (Exp) · nepřipojeno';
   $('#subtitle').textContent=provider?provider.model:'Připoj OrcaRouter nebo si vyzkoušej lokální demo.';
   if(cloud){
-    $('#privacy').textContent='Celý chat se odesílá přes Vercel na OrcaRouter · Historie jen v této kartě';
+    cloudModel.disabled=busy||models.length<2;
+    if(provider&&!locked)$('#privacy').textContent=`Celý chat se odesílá přes Vercel na ${provider.label} · Historie jen v této kartě`;
     $('#connection span').textContent='Můj účet';
   }else if(!localServer){
     $('#connection span').textContent='Webové demo';
@@ -159,6 +170,13 @@ function render(){
   resize();messages.scrollTop=messages.scrollHeight;
 }
 function show(chat){
+  if(cloud&&chat){
+    const index=models.findIndex(m=>m.base+'|'+m.model===chat.target);
+    if(index>=0){
+      provider=models[index];
+      cloudModel.selectedIndex=index;
+    }
+  }
   current=chat;
   text.value='';
   page('chat');render();
@@ -296,7 +314,11 @@ $('#login').onsubmit=async e=>{
   password=$('#password').value;
   $('#password').value='';
   try{
-    provider=await api('status');
+    const session=await api('status');
+    models=session.models??[{...session,label:'OrcaRouter'}];
+    provider=models[0];
+    cloudModel.replaceChildren(...models.map(m=>new Option(`${m.label} · ${m.model}`,m.id)));
+    $('#cloudWarning').textContent=session.warning??'';
     $('#login').hidden=true;
     document.body.classList.add('unlocked');
     activity('Přihlášení');

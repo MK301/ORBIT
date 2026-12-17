@@ -63,10 +63,12 @@
   <div id="settings" class="page padded" hidden>
     <h2>Připojení AI</h2>
     <div id="cloudInfo" hidden>
-      <p>Model a klíč OrcaRouteru spravuje server. Historie zůstane jen do odhlášení nebo obnovení stránky.</p>
+      <label>Poskytovatel a model<select id="cloudModel"></select></label>
+      <p id="cloudWarning" role="alert"></p>
+      <p>Změnou modelu otevřeš nový chat. Původní konverzace se novému poskytovateli neodešle. Historie zůstane jen do odhlášení nebo obnovení stránky.</p>
       <button id="logout" class="primary">Odhlásit se</button>
     </div>
-    <p>OpenAI Chat Completions · Bearer token</p>
+    <p id="protocol">OpenAI Chat Completions · Bearer token</p>
     <p id="localHelp" hidden>GitHub Pages nabízí jen demo bez připojení k AI. Pro vlastní API si stáhni Orbit a spusť ho na svém počítači podle <a href="https://github.com/MK301/ORBIT#lokální-spuštění">návodu na GitHubu</a>.</p>
     <form id="config" hidden autocomplete="off">
       <label>Poskytovatel<select id="preset"><option>OrcaRouter</option><option>OpenAI</option><option>Ollama</option><option>LM Studio</option><option>Vlastní</option></select></label>

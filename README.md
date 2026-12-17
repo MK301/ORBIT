@@ -7,11 +7,18 @@
 ## Vercel
 
 1. V [novém projektu Vercelu](https://vercel.com/new/import?s=https%3A%2F%2Fgithub.com%2FMK301%2FORBIT) importuj `MK301/ORBIT` z GitHubu. Ponech kořen repozitáře a předvolbu **Other**. Sestavení i výstupní složku určuje `vercel.json`.
-2. V **Environment Variables** pouze pro **Production** nastav `ORBIT_PASSWORD` (unikátní náhodné heslo, minimálně 16 znaků) a `ORCAROUTER_API_KEY` (klíč OrcaRouteru). Obě hodnoty označ jako **Sensitive**. Nepřidávej je do GitHubu. Volitelná proměnná `ORBIT_MODEL` mění výchozí model `deepseek/deepseek-v4-flash-vision-exp`.
+2. V **Environment Variables** pouze pro **Production** nastav `ORBIT_PASSWORD` (unikátní náhodné heslo, minimálně 16 znaků) a alespoň jednoho poskytovatele níže. Heslo i klíče označ jako **Sensitive**. Nepřidávej je do GitHubu.
 3. Zvol **Deploy**. Po změně proměnných je nutné nové nasazení. Starší nasazení mají vlastní konfiguraci, při výměně klíče ho zruš i u poskytovatele.
 4. Na adrese nasazení zadej heslo k Orbitu, nikoli klíč. Přihlášení nečerpá kredit; první odeslaná zpráva ověří přístup k modelu a může být zpoplatněna. Odhlášení najdeš v záložce **API**.
 
-Statické soubory jsou veřejné. Serverová funkce ověřuje heslo při každém požadavku přes HTTPS. Heslo i historii drží aplikace jen v paměti stránky. API klíč se do prohlížeče neposílá. Pro omezení nákladů nastav limit kreditu u poskytovatele a omezení požadavků pro `/api/orbit` ve Vercel Firewallu.
+### Poskytovatelé na Vercelu
+
+- **OrcaRouter:** `ORCAROUTER_API_KEY` a volitelně `ORBIT_MODEL` (výchozí `deepseek/deepseek-v4-flash-vision-exp`).
+- **Azure OpenAI / Microsoft Foundry:** `AZURE_OPENAI_ENDPOINT` ve tvaru `https://NAZEV.services.ai.azure.com/openai/v1` nebo `https://NAZEV.openai.azure.com`, `AZURE_OPENAI_API_KEY` ze stejného prostředku a volitelně `AZURE_OPENAI_DEPLOYMENT` (výchozí `gpt-6.3-astra`). Použij název nasazení, ne adresu projektu `/api/projects/...`. Nasazení musí podporovat Responses API a ověřování klíčem. Přihlášení přes Entra ID není součástí této integrace.
+
+Pokud nastavíš oba poskytovatele, Orbit začne s OrcaRouterem. V záložce **API** změň model pro nový chat. Otevření chatu z historie obnoví původní model. Každý požadavek obsahuje celou konverzaci daného chatu. Pro Azure aplikace nastavuje `store: false`.
+
+Statické soubory jsou veřejné. Serverová funkce ověřuje heslo při každém požadavku přes HTTPS. Heslo i historii drží aplikace jen v paměti stránky. API klíče se do prohlížeče neposílají. Pro omezení nákladů nastav limit kreditu u poskytovatele a omezení požadavků pro `/api/orbit` ve Vercel Firewallu.
 
 ## Lokální spuštění
 
