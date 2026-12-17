@@ -1,4 +1,10 @@
 *{box-sizing:border-box}
+body[data-cloud]:not(.unlocked) :is(header,#layout){display:none}
+#login{margin:auto;width:min(390px,92%);padding:32px;background:var(--side);border:1px solid var(--line);border-radius:18px}
+#login strong{color:var(--mint);font-size:30px}
+#login button{width:100%}
+#loginError{color:#ffbaba}
+#loginError:empty{display:none}
 :root{color-scheme:dark;--bg:#0d1017;--side:#11151e;--line:#252c39;--muted:#98a4b8;--mint:#60e3ca;--hover:#1d2532}
 body{margin:0;background:var(--bg);color:#edf2fa;font:14px "Segoe UI",sans-serif;display:flex;flex-direction:column;height:100dvh}
 button,textarea,input,select{background:none;color:inherit;border:0;font:inherit;min-width:0}

@@ -1,14 +1,12 @@
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
+import {Problem,complete,conversation} from './completion.mjs';
 
 const host='127.0.0.1:4174';
 const assets=new Map([['/','index.html'],['/app.js','app.js'],['/ui.css','ui.css']]);
 let provider=null;
 let windowEnd=0, requests=0;
-class Problem extends Error {
-  constructor(status,message){super(message);this.status=status}
-}
 function parseProvider(data){
   const url=new URL(data.base);
   const local=['127.0.0.1','localhost','[::1]'].includes(url.hostname);
@@ -21,29 +19,6 @@ function parseProvider(data){
     throw new Problem(400,'Zkontroluj model, klíč, teplotu a limit tokenů.');
   return {id:randomUUID(),base:url.href.replace(/\/+$/,''),model:data.model.trim(),
     key:data.key.trim(),limit:data.limit,temperature:data.temperature};
-}
-async function complete(p,messages,test=false){
-  const headers={'Content-Type':'application/json'};
-  if(p.key) headers.Authorization='Bearer '+p.key;
-  const response=await fetch(p.base+'/chat/completions',{
-    method:'POST',headers,redirect:'error',signal:AbortSignal.timeout(90000),
-    body:JSON.stringify({model:p.model,messages,temperature:p.temperature,max_tokens:test?Math.min(256,p.limit):p.limit,stream:false})
-  });
-  if(!response.ok){
-    await response.body?.cancel();
-    throw new Problem(502,`API vrátilo HTTP ${response.status}. Zkontroluj URL, model a oprávnění klíče.`);
-  }
-  let text='';
-  for await(const chunk of response.body.pipeThrough(new TextDecoderStream())){
-    text+=chunk;
-    if(text.length>4000000) throw new Problem(502,'Odpověď je příliš velká.');
-  }
-  let result;
-  try{result=JSON.parse(text)}catch{throw new Problem(502,'API nevrátilo JSON.')}
-  const content=result?.choices?.[0]?.message?.content;
-  if(test && result?.choices?.[0]?.message && result.choices[0].finish_reason==='length') return;
-  if(typeof content!=='string'||!content.trim()) throw new Problem(502,'API nevrátilo text. Zkontroluj formát Chat Completions a limit tokenů.');
-  return {content,tokens:result.usage?.total_tokens??null};
 }
 createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store');
@@ -80,10 +55,7 @@ createServer(async(req,res)=>{
       if(data.id===provider?.id) provider=null;
     }else if(req.url==='/chat'){
       if(!provider||provider.id!==data.id) throw new Problem(409,'Připojení se změnilo. Obnov stránku a zkontroluj model.');
-      const messages=data.messages;
-      if(!Array.isArray(messages)||messages.at(-1)?.role!=='user'||!messages.every(m=>['user','assistant'].includes(m?.role)&&typeof m.content==='string'))
-        throw new Problem(400,'Neplatná konverzace.');
-      return json(await complete(provider,messages.map(({role,content})=>({role,content}))));
+      return json(await complete(provider,conversation(data.messages)));
     }else if(req.url!=='/status') throw new Problem(404,'Neznámá cesta.');
     const {key,...info}=provider??{};
     json(provider?info:null);

@@ -6,6 +6,13 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="ui.css">
 <body>
+<form id="login" hidden>
+  <strong>Orbit</strong>
+  <p>Soukromý AI workspace</p>
+  <label>Heslo k Orbitu<input id="password" type="password" autocomplete="current-password" required></label>
+  <button class="primary">Přihlásit se</button>
+  <p id="loginError" role="alert"></p>
+</form>
 <header>
   <button id="menu" data-icon="panel" title="Navigace" aria-label="Navigace"></button>
   <strong><svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.5"><ellipse cx="18" cy="18" rx="16" ry="8" transform="rotate(-38 18 18)"/><ellipse cx="18" cy="18" rx="16" ry="8" transform="rotate(38 18 18)"/><circle cx="18" cy="18" r="2" fill="currentColor"/></svg>Orbit</strong>
@@ -55,6 +62,10 @@
   </div>
   <div id="settings" class="page padded" hidden>
     <h2>Připojení AI</h2>
+    <div id="cloudInfo" hidden>
+      <p>Model a klíč OrcaRouteru spravuje server. Historie zůstane jen do odhlášení nebo obnovení stránky.</p>
+      <button id="logout" class="primary">Odhlásit se</button>
+    </div>
     <p>OpenAI Chat Completions · Bearer token</p>
     <p id="localHelp" hidden>GitHub Pages nabízí jen demo bez připojení k AI. Pro vlastní API si stáhni Orbit a spusť ho na svém počítači podle <a href="https://github.com/MK301/ORBIT#lokální-spuštění">návodu na GitHubu</a>.</p>
     <form id="config" hidden autocomplete="off">

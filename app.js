@@ -1,8 +1,12 @@
 const $=s=>document.querySelector(s);
-const localServer=location.origin==='http://127.0.0.1:4174';
+const cloud=document.body.hasAttribute('data-cloud');
+const localServer=!cloud&&location.origin==='http://127.0.0.1:4174';
+let password='';
 const historyKey=localServer?'orbit.chats':'orbit.pages.demo.chats';
 $('#config').hidden=!localServer;
-$('#localHelp').hidden=localServer;
+$('#localHelp').hidden=localServer||cloud;
+$('#cloudInfo').hidden=!cloud;
+$('#login').hidden=!cloud;
 const icons={
   panel:'M3 4h18v16H3zM9 4v16',info:'M3 4h18v16H3zM15 4v16',
   plus:'M4 12h16M12 4v16',send:'M12 21V3M4 11l8-8 8 8',
@@ -77,15 +81,20 @@ $('#mask').onclick=()=>layout.className='';
 document.onkeydown=e=>{if(e.key==='Escape')layout.className=''};
 
 let provider=null, current=null, busy=false, chats=[];
-try{chats=JSON.parse(localStorage.getItem(historyKey)||'[]')}
+try{if(!cloud)chats=JSON.parse(localStorage.getItem(historyKey)||'[]')}
 catch{notice('Historii se nepodařilo načíst.')}
 function save(){
+  if(cloud)return;
   try{localStorage.setItem(historyKey,JSON.stringify(chats))}
   catch{notice('Historii nelze uložit do prohlížeče.')}
 }
 async function api(route,data={}){
-  if(!localServer)throw new Error('API je dostupné jen v lokální verzi.');
-  const response=await fetch('/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  if(!localServer&&!cloud)throw new Error('API není ve webovém demu dostupné.');
+  const response=await fetch(cloud?'/api/orbit':'/'+route,{
+    method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',
+    body:JSON.stringify(cloud?{...data,action:route,password}:data)
+  });
+  if(!response.headers.get('content-type')?.includes('application/json'))throw new Error(`Server nevrátil JSON (HTTP ${response.status}).`);
   const result=await response.json();
   if(!response.ok) throw new Error(result.error);
   return result;
@@ -135,7 +144,10 @@ function render(){
   $('#connection').classList.toggle('online',!!provider);
   $('#details').textContent=provider?`${provider.model} · ${new URL(provider.base).host}`:'DeepSeek V4 Flash Vision (Exp) · nepřipojeno';
   $('#subtitle').textContent=provider?provider.model:'Připoj OrcaRouter nebo si vyzkoušej lokální demo.';
-  if(!localServer){
+  if(cloud){
+    $('#privacy').textContent='Celý chat se odesílá přes Vercel na OrcaRouter · Historie jen v této kartě';
+    $('#connection span').textContent='Můj účet';
+  }else if(!localServer){
     $('#connection span').textContent='Webové demo';
     $('#model span').textContent='Demo · Jak připojit AI';
     $('#details').textContent='Demo bez připojení k AI';
@@ -275,6 +287,34 @@ function countLogs(){
 }
 $('#logtext').oninput=countLogs;
 $('#report').onclick=()=>download('souhrn.json',JSON.stringify(countLogs(),null,2));
+$('#login').onsubmit=async e=>{
+  e.preventDefault();
+  if(!cloud||busy)return;
+  busy=true;
+  $('#login button').disabled=true;
+  $('#loginError').textContent='';
+  password=$('#password').value;
+  $('#password').value='';
+  try{
+    provider=await api('status');
+    $('#login').hidden=true;
+    document.body.classList.add('unlocked');
+    activity('Přihlášení');
+  }catch(err){
+    password='';
+    $('#loginError').textContent=err.message;
+  }finally{
+    busy=false;
+    $('#login button').disabled=false;
+    render();
+  }
+};
+$('#logout').onclick=()=>{
+  password='';
+  document.body.classList.remove('unlocked');
+  document.querySelectorAll('textarea').forEach(field=>field.value='');
+  location.reload();
+};
 countLogs();page('chat');
 if(localServer)configure('status');
 else render();
